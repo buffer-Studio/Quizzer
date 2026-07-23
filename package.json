@@ -1,0 +1,20 @@
+{
+  "name": "quizzer",
+  "version": "1.0.0",
+  "description": "Interactive Web-Based Quiz Platform with Valkey Caching & Dynamic Background Media",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "ioredis": "^5.4.1",
+    "jsonwebtoken": "^9.0.2",
+    "multer": "^1.4.5-lts.1",
+    "mysql2": "^3.9.8",
+    "uuid": "^9.0.1"
+  }
+}

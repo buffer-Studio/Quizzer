@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DB_HOST=mysql
+      - DB_USER=yuvraj_user
+      - DB_PASSWORD=yuvraj_secure_pass
+      - DB_NAME=yuvraj_quizzer
+      - VALKEY_HOST=valkey
+      - VALKEY_PORT=6379
+      - ADMIN_CODE=bufferwise@outlook.in
+      - JWT_SECRET=quizzer_super_secret_jwt_key_2026
+    volumes:
+      - ./uploads:/app/uploads
+    depends_on:
+      - mysql
+      - valkey
+    restart: always
+
+  mysql:
+    image: mysql:8.0
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root_yuvraj_pass
+      MYSQL_DATABASE: yuvraj_quizzer
+      MYSQL_USER: yuvraj_user
+      MYSQL_PASSWORD: yuvraj_secure_pass
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+
+  valkey:
+    image: valkey/valkey:7.2-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - valkey_data:/data
+
+volumes:
+  mysql_data:
+  valkey_data:

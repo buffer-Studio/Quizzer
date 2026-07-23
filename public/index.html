@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quizzer</title>
+  <meta name="description" content="Quizzer - Real-time anti-cheat enabled web quiz platform with customizable dark overlays and Valkey caching.">
+  <link rel="stylesheet" href="/css/index.css">
+</head>
+<body>
+
+  <!-- Dynamic Media Background & Pitch-Black Overlay Filter -->
+  <div id="background-container">
+    <video id="bg-video-element" autoplay loop muted playsinline style="display:none;" class="bg-media"></video>
+    <img id="bg-image-element" style="display:none;" class="bg-media" alt="Background Theme">
+  </div>
+  <div id="background-overlay"></div>
+
+  <div id="app-shell">
+
+    <!-- App Header -->
+    <header class="app-header">
+      <div class="brand-logo">
+        <span class="gradient-text">⚡ Quizzer</span>
+      </div>
+      <div>
+        <button id="admin-nav-btn" class="btn btn-secondary">🔑 Admin Access</button>
+        <button id="logout-admin-btn" class="btn btn-secondary" style="display:none;">Logout Admin</button>
+      </div>
+    </header>
+
+    <!-- 1. LANDING & PARTICIPANT JOIN VIEW -->
+    <section id="view-join" class="view-section active">
+      <div class="join-container glass-panel">
+        <h1 class="gradient-text">Join Quiz Session</h1>
+        <p class="subtitle">Enter the session code provided by your administrator to begin.</p>
+
+        <form id="join-form">
+          <div class="form-group">
+            <label for="join-code-input">Session Join Code</label>
+            <input type="text" id="join-code-input" class="input-field" placeholder="e.g. QUIZ-4892" required style="text-transform: uppercase; text-align: center; font-family: var(--font-mono); font-size: 1.4rem; letter-spacing: 0.1em;">
+          </div>
+
+          <div class="form-group">
+            <label for="participant-name-input">Your Display Name</label>
+            <input type="text" id="participant-name-input" class="input-field" placeholder="Enter your full name" required>
+          </div>
+
+          <div id="join-error-msg" style="color: var(--danger); font-size: 0.95rem; margin-bottom: 1rem; display: none;"></div>
+
+          <button type="submit" class="btn btn-primary pulse-glow" style="width: 100%; padding: 1.1rem;">
+            🚀 Join Quiz Now
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 2. LIVE QUIZ PARTICIPANT VIEW -->
+    <section id="view-quiz" class="view-section">
+      <div class="glass-panel" style="max-width: 800px; margin: 0 auto;">
+
+        <!-- Anti-Cheat Status Banner -->
+        <div id="anti-cheat-banner" class="focus-status-banner" style="display:none;">
+          <span>⚠️ <strong>Anti-Cheat Active:</strong> Tab switching is monitored. Please keep focus on this window.</span>
+          <span id="focus-warning-count" class="rank-badge" style="color: var(--danger);">Warnings: 0</span>
+        </div>
+
+        <!-- Question Meta & Header -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+          <span id="question-progress" style="font-weight: 600; color: var(--text-muted);">Question 1 of 10</span>
+          <span id="question-timer-badge" class="btn btn-secondary" style="font-family: var(--font-mono); font-size: 1.1rem; color: var(--warning);">⏱️ 30s</span>
+        </div>
+
+        <!-- Question Title -->
+        <h2 id="question-text" style="font-size: 1.4rem; margin-bottom: 1.5rem; line-height: 1.4;">Question text loading...</h2>
+
+        <!-- Question Media Attachment Viewer -->
+        <div id="question-media-container" style="margin-bottom: 1.5rem; display:none; text-align: center;">
+          <img id="question-media-image" style="max-width: 100%; max-height: 350px; border-radius: var(--radius-md); border: 1px solid var(--card-border);" alt="Question Diagram">
+          <audio id="question-media-audio" controls style="width: 100%; margin-top: 0.5rem; display:none;"></audio>
+        </div>
+
+        <!-- MCQ/SCQ Options Grid -->
+        <div id="options-container" class="options-grid"></div>
+
+        <!-- Submit Button -->
+        <div style="margin-top: 2rem; display: flex; justify-content: flex-end;">
+          <button id="submit-answer-btn" class="btn btn-accent" disabled>
+            Submit Answer ➔
+          </button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- 3. PARTICIPANT RESULTS & LIVE LEADERBOARD VIEW -->
+    <section id="view-results" class="view-section">
+      <div class="glass-panel" style="max-width: 700px; margin: 0 auto; text-align: center;">
+        <h1 class="gradient-text">Quiz Completed! 🎉</h1>
+        <p class="subtitle">Great effort! Here are the real-time leaderboard results for this session.</p>
+
+        <div style="margin: 2rem 0; padding: 1.5rem; background: rgba(255,255,255,0.05); border-radius: var(--radius-md);">
+          <h3 id="user-final-score" style="font-size: 2rem; color: var(--success);">Score: 0 Pts</h3>
+        </div>
+
+        <h2 style="text-align: left; margin-bottom: 1rem;">🏆 Top Participants</h2>
+        <table class="leaderboard-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Participant</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboard-body"></tbody>
+        </table>
+
+        <button id="back-to-join-btn" class="btn btn-secondary" style="margin-top: 2rem;">
+          ↩ Back to Join Page
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. ADMIN LOGIN MODAL / VIEW -->
+    <section id="view-admin-login" class="view-section">
+      <div class="join-container glass-panel">
+        <h1 class="gradient-text">Administrator Login</h1>
+        <p class="subtitle">Enter master administrator access code.</p>
+
+        <form id="admin-login-form">
+          <div class="form-group">
+            <label for="admin-code-input">Access Code</label>
+            <input type="password" id="admin-code-input" class="input-field" placeholder="Admin Login Code" required>
+          </div>
+          <div id="admin-login-error" style="color: var(--danger); margin-bottom: 1rem; display: none;"></div>
+          <button type="submit" class="btn btn-primary" style="width: 100%;">
+            Unlock Dashboard
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 5. ADMIN CONTROL DASHBOARD -->
+    <section id="view-admin-dashboard" class="view-section">
+      <div class="glass-panel" style="margin-bottom: 2rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <div>
+            <h1 class="gradient-text">Admin Command Center</h1>
+            <p class="subtitle" style="margin-bottom: 0;">Logged in as: <strong style="color: var(--primary);" id="admin-user-display">bufferwise@outlook.in</strong></p>
+          </div>
+          <button id="open-theme-modal-btn" class="btn btn-accent">
+            🎨 Pitch-Black Overlay Customizer
+          </button>
+        </div>
+      </div>
+
+      <!-- Admin Control Tabs -->
+      <div class="admin-grid">
+
+        <!-- Create Quiz Collection Panel -->
+        <div class="admin-card">
+          <h2>📚 Quiz Collections</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Manage questions & generate new session codes.</p>
+
+          <form id="create-collection-form">
+            <div class="form-group">
+              <input type="text" id="coll-title-input" class="input-field" placeholder="Collection Title (e.g. Ethics & AI)" required>
+            </div>
+            <div class="form-group">
+              <input type="text" id="coll-desc-input" class="input-field" placeholder="Short Description">
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%;">+ Create Collection</button>
+          </form>
+
+          <div id="collections-list" style="margin-top: 1.5rem;"></div>
+        </div>
+
+        <!-- Add Question Panel -->
+        <div class="admin-card">
+          <h2>❓ Add Question</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Attach MCQ/SCQ options and media files.</p>
+
+          <form id="add-question-form" enctype="multipart/form-data">
+            <div class="form-group">
+              <label for="q-coll-select">Select Collection</label>
+              <select id="q-coll-select" class="input-field" required></select>
+            </div>
+
+            <div class="form-group">
+              <input type="text" id="q-text-input" class="input-field" placeholder="Question prompt..." required>
+            </div>
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+              <div class="form-group">
+                <input type="number" id="q-points-input" class="input-field" placeholder="Points" value="10">
+              </div>
+              <div class="form-group">
+                <input type="number" id="q-time-input" class="input-field" placeholder="Time (sec)" value="30">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="q-media-file">Question Diagram/Audio</label>
+              <input type="file" id="q-media-file" class="input-field" accept="image/*,audio/*">
+            </div>
+
+            <div style="margin-bottom: 1rem;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                <label style="font-size: 0.85rem; color: var(--text-muted);">Options (Select correct answer)</label>
+                <button type="button" id="add-option-row-btn" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">+ Add Option</button>
+              </div>
+              <div id="options-builder-container" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                <div class="option-builder-row" style="display: flex; gap: 0.5rem; align-items: center;">
+                  <input type="radio" name="correct-opt-radio" checked value="0">
+                  <input type="text" class="input-field opt-text-input" placeholder="Option A" required>
+                </div>
+                <div class="option-builder-row" style="display: flex; gap: 0.5rem; align-items: center;">
+                  <input type="radio" name="correct-opt-radio" value="1">
+                  <input type="text" class="input-field opt-text-input" placeholder="Option B" required>
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%;">Add Question</button>
+          </form>
+        </div>
+
+        <!-- Unlimited Session Code Generator Panel -->
+        <div class="admin-card">
+          <h2>🚀 Unlimited Session Restarts</h2>
+          <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Generate fresh join codes for new session runs.</p>
+
+          <form id="gen-code-form">
+            <div class="form-group">
+              <label for="code-coll-select">Select Collection</label>
+              <select id="code-coll-select" class="input-field" required></select>
+            </div>
+
+            <div class="form-group">
+              <label for="max-participants-input">Max Participants Capacity</label>
+              <input type="number" id="max-participants-input" class="input-field" value="100" min="1" max="1000">
+            </div>
+
+            <div class="form-group">
+              <label for="focus-mode-select">Anti-Cheat Enforcement</label>
+              <select id="focus-mode-select" class="input-field">
+                <option value="OFF">OFF — No monitoring</option>
+                <option value="WARN">WARN — Show banner & record logs</option>
+                <option value="STRICT">STRICT — Strict log flag</option>
+              </select>
+            </div>
+
+            <button type="submit" class="btn btn-accent" style="width: 100%;">
+              ⚡ Generate Fresh Code
+            </button>
+          </form>
+        </div>
+
+      </div>
+
+      <!-- Admin Analytics & Anti-Cheat Log Viewer Panel -->
+      <div class="glass-panel" style="margin-top: 2rem;">
+        <h2>📊 Live Analytics & Anti-Cheat Inspection</h2>
+        <div style="display: flex; gap: 1rem; margin: 1rem 0;">
+          <input type="text" id="analytics-code-input" class="input-field" placeholder="Enter Session Code (e.g. QUIZ-4892)" style="max-width: 300px; text-transform: uppercase;">
+          <button id="fetch-analytics-btn" class="btn btn-primary">Inspect Analytics</button>
+        </div>
+
+        <div id="analytics-results-container" style="display:none;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-top: 1.5rem;">
+            <div>
+              <h3>⚠️ Focus-Loss Anti-Cheat Log</h3>
+              <ul id="focus-logs-list" style="list-style: none; margin-top: 0.5rem; max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+            <div>
+              <h3>🔥 Question Hardness Index</h3>
+              <ul id="hardest-q-list" style="list-style: none; margin-top: 0.5rem; max-height: 200px; overflow-y: auto;"></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 6. PITCH-BLACK OVERLAY CUSTOMIZATION MODAL -->
+    <div id="theme-modal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 100; display: none; align-items: center; justify-content: center; backdrop-filter: blur(10px);">
+      <div class="glass-panel" style="max-width: 500px; width: 90%;">
+        <h2>🎨 Pitch-Black Readability Filter Settings</h2>
+        <p class="subtitle">Customize dark contrast, opacity & blur for background media readability.</p>
+
+        <form id="theme-upload-form" enctype="multipart/form-data">
+          <div class="form-group">
+            <label for="theme-media-file">Background Video / Image File</label>
+            <input type="file" id="theme-media-file" class="input-field" accept="video/*,image/*" required>
+          </div>
+
+          <div class="form-group">
+            <label for="overlay-opacity-range">Dark Overlay Opacity (<span id="opacity-val">0.85</span>)</label>
+            <input type="range" id="overlay-opacity-range" min="0" max="1" step="0.05" value="0.85" style="width: 100%;">
+          </div>
+
+          <div class="form-group">
+            <label for="overlay-color-picker">Overlay Tint Color</label>
+            <input type="color" id="overlay-color-picker" value="#000000" class="input-field" style="height: 50px;">
+          </div>
+
+          <div class="form-group">
+            <label for="overlay-blur-range">Backdrop Blur (<span id="blur-val">8</span>px)</label>
+            <input type="range" id="overlay-blur-range" min="0" max="25" step="1" value="8" style="width: 100%;">
+          </div>
+
+          <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+            <button type="submit" class="btn btn-primary" style="flex: 1;">Save & Apply</button>
+            <button type="button" id="close-theme-modal-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- 7. QUESTIONS INSPECTOR MODAL -->
+    <div id="questions-inspector-modal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 110; display: none; align-items: center; justify-content: center; backdrop-filter: blur(10px);">
+      <div class="glass-panel" style="max-width: 800px; width: 92%; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 1rem;">
+          <div>
+            <h2 id="inspector-coll-title" style="margin:0;">📝 Questions Inspector</h2>
+            <p style="color: var(--text-muted); font-size: 0.85rem; margin:0;" id="inspector-coll-desc">Manage all questions for this collection</p>
+          </div>
+          <button id="close-inspector-modal-btn" class="btn btn-secondary" style="padding: 0.4rem 0.8rem;">✕ Close</button>
+        </div>
+        
+        <div id="inspector-questions-container" style="flex: 1; overflow-y: auto; margin-top: 1rem; padding-right: 0.5rem; display: flex; flex-direction: column; gap: 1rem;">
+          <!-- Questions populated via JS -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 7.5. LIVE QUESTION PREVIEW MODAL -->
+    <div id="question-preview-modal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.92); z-index: 125; display: none; align-items: center; justify-content: center; backdrop-filter: blur(14px);">
+      <div class="glass-panel" style="max-width: 650px; width: 92%; padding: 1.8rem; border-radius: var(--radius-md); box-shadow: 0 20px 40px rgba(0,0,0,0.6);">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 0.8rem;">
+          <div>
+            <span style="font-size: 0.75rem; text-transform: uppercase; tracking: 1px; color: var(--primary); font-weight: 700;">Admin Live Preview</span>
+            <h3 id="preview-q-meta" style="margin: 0; font-size: 1.1rem; color: var(--text-main);">Question Preview</h3>
+          </div>
+          <button id="close-preview-modal-btn" class="btn btn-secondary" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;">✕ Exit Preview</button>
+        </div>
+
+        <div style="display: flex; gap: 0.6rem; margin-bottom: 1rem; flex-wrap: wrap;">
+          <span id="preview-q-points" class="rank-badge" style="background: rgba(234,179,8,0.15); color: #fde047; border-color: rgba(234,179,8,0.3);">⚡ 10 Points</span>
+          <span id="preview-q-timer" class="rank-badge" style="background: rgba(59,130,246,0.15); color: #93c5fd; border-color: rgba(59,130,246,0.3);">⏱️ 30s Time Limit</span>
+          <span id="preview-q-type" class="rank-badge">Single Choice</span>
+        </div>
+
+        <div id="preview-media-box" style="margin-bottom: 1rem; display: none; text-align: center;">
+          <!-- Media image/audio populated dynamically -->
+        </div>
+
+        <div id="preview-q-text" style="font-size: 1.25rem; font-weight: 700; color: var(--text-main); margin-bottom: 1.2rem; line-height: 1.4;">
+          <!-- Question text -->
+        </div>
+
+        <div id="preview-options-grid" style="display: grid; grid-template-columns: 1fr; gap: 0.7rem;">
+          <!-- Option cards populated dynamically -->
+        </div>
+
+        <div id="preview-feedback-toast" style="margin-top: 1rem; padding: 0.7rem; border-radius: 8px; font-weight: 600; font-size: 0.9rem; text-align: center; display: none;"></div>
+      </div>
+    </div>
+
+    <!-- 8. EDIT QUESTION MODAL -->
+    <div id="edit-question-modal" style="position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 120; display: none; align-items: center; justify-content: center; backdrop-filter: blur(12px);">
+      <div class="glass-panel" style="max-width: 600px; width: 92%; max-height: 90vh; overflow-y: auto;">
+        <h2>✏️ Edit Question</h2>
+        <form id="edit-question-form">
+          <input type="hidden" id="edit-q-id">
+          <div class="form-group">
+            <label>Question Prompt</label>
+            <input type="text" id="edit-q-text-input" class="input-field" required>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+            <div class="form-group">
+              <label>Points</label>
+              <input type="number" id="edit-q-points-input" class="input-field" required>
+            </div>
+            <div class="form-group">
+              <label>Time (sec)</label>
+              <input type="number" id="edit-q-time-input" class="input-field" required>
+            </div>
+          </div>
+
+          <div style="margin-bottom: 1rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+              <label style="font-size: 0.85rem; color: var(--text-muted);">Options (Select correct answer)</label>
+              <button type="button" id="edit-add-option-btn" class="btn btn-secondary" style="padding: 0.3rem 0.6rem; font-size: 0.8rem;">+ Add Option</button>
+            </div>
+            <div id="edit-options-container" style="display: flex; flex-direction: column; gap: 0.5rem;">
+              <!-- Option rows populated via JS -->
+            </div>
+          </div>
+
+          <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
+            <button type="submit" class="btn btn-primary" style="flex: 1;">Save Changes</button>
+            <button type="button" id="close-edit-q-modal-btn" class="btn btn-secondary">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+  </div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
